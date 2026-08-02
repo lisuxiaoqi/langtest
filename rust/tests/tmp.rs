@@ -1,28 +1,17 @@
-use std::marker::PhantomData;
-
-struct Door<T> {
-    _marker: PhantomData<T>,
-}
-
-struct Open;
-struct Closed;
-
-impl Door<Open> {
-    fn new() -> Door<Open> {
-        Door::<Open> {
-            _marker: PhantomData::default(),
-        }
-    }
-
-    fn close(&self) -> Door<Closed> {
-        Door::<Closed> {
-            _marker: PhantomData,
-        }
-    }
+macro_rules! show_tt {
+    ($s:tt)=>{
+        println!("one tt:{}", stringify!($s));
+    };
+    (($($s:tt)*)) => {
+        $(
+        println!("{}", stringify!($s));
+        )*
+    };
 }
 
 #[test]
 fn test() {
-    let d = Door::new();
-    d.close();
+    show_tt!({1, 2, 3});
+    show_tt!(((1, 2), 3));
+    show_tt!((1 2 3));
 }
