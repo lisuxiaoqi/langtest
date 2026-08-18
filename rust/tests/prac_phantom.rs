@@ -1,3 +1,6 @@
+/*
+ * Type Programming。使用类型来做状态机，利于在编译期间就保证状态的有效性
+ * */
 use std::marker::PhantomData;
 
 struct Disconnected;
