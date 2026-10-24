@@ -39,7 +39,6 @@ fn test_define() {
     println!("add3 result:{:?}", add3(1, 3));
 }
 
-
 #[test]
 fn test_fnmut() {
     let mut env_var = 0;
@@ -63,7 +62,6 @@ fn test_fnmut() {
     println!("{},{}", ret, env_var);
 }
 
-
 /*
     FnOnce闭包，被当成FnMut使用时可以的
 */
@@ -83,6 +81,7 @@ fn test_fnmut_move() {
     }
 
     test_call(mut_mv_cl);
+    //由于move的加持，即使是闭包内是只读操作也会被转移所有权
     //println!("outer env:{}", env_var)
 }
 
@@ -115,4 +114,21 @@ fn test_fnonce2() {
     //使用env_var会失败，即使闭包中只读，但是使用了move关键字
     //导致所有权转移，会编译失败
     // println!("env:{}", env_var);
+}
+
+/*
+ * 当闭包发生panic时，如果闭包使用了外部的变量，会导致变量状态不完整
+ * UnwindSafe trait的目的，就是告诉编译器：开发者知道这里会状态不完整，但整体业务逻辑是安全的
+ * */
+#[test]
+fn test_unwindsafe() {
+    let mut x = 10;
+    let c = || {
+        x = 20;
+        panic!("panic");
+        x
+    };
+
+    let ret = std::panic::catch_unwind(std::panic::AssertUnwindSafe(c));
+    println!("error:{}", ret.is_err());
 }
