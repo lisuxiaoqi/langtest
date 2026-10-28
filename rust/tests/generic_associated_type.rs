@@ -19,14 +19,14 @@ fn test_associated_type_1() {
     trait Iterator {
         type Item;
         fn next(&mut self) -> Option<&Self::Item>;
-    };
+    }
 
     //定义一个实现，实现Iterator
     //在实现中，指定Iterator的关联类型
     struct ArrayIterator<T> {
         array: Vec<T>,
         index: usize,
-    };
+    }
 
     impl<T> Iterator for ArrayIterator<T> {
         type Item = T;

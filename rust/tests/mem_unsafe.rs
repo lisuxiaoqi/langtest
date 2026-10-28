@@ -1,4 +1,4 @@
-use std::ptr;
+use std::{mem::ManuallyDrop, ptr};
 
 struct Wrapper(u64);
 
@@ -116,4 +116,116 @@ fn test_align() {
         next as *const u8
     };
     println!("next address:{:#p}", next);
+}
+
+//测试closure的地址
+#[test]
+fn test_closure() {
+    let f = |x: u32, y: u32| x + y;
+    let addr = &raw const f;
+
+    //闭包不捕获任何变量的情况下，size_of_val就是0
+    println!("size of closure:{}", size_of_val(&f));
+    println!("closure address:{:#p}", addr);
+    println!("ptr address:{:#p}", &raw const addr);
+
+    let v = unsafe { (*addr)(3, 4) };
+    println!("call closure through addr:{:}", v);
+}
+
+//测试ManuallyDrop
+#[test]
+#[allow(unused)]
+fn test_mdrop() {
+    struct MyType {}
+    impl Drop for MyType {
+        fn drop(&mut self) {
+            println!("MyType Dropping");
+        }
+    }
+    //正常drop
+    {
+        let _ = MyType {};
+    }
+
+    //ManuallyDrop不会自动drop
+    {
+        let _ = ManuallyDrop::new(MyType {});
+    }
+
+    //无法对ManuallyDrop调用drop函数
+    {
+        let m = ManuallyDrop::new(MyType {});
+        //drop(m);
+    }
+
+    //只有手动调用ManuallyDrop::drop才可以
+    //ManuallyDrop::drop() 只负责调用内部值的析构逻辑，不会清空内存
+    {
+        let mut m = ManuallyDrop::new(MyType {});
+        unsafe {
+            ManuallyDrop::drop(&mut m);
+        }
+    }
+}
+
+//测试union
+#[test]
+#[allow(unused)]
+fn test_union() {
+    struct MyStruct {
+        a: u64,
+    }
+
+    impl Drop for MyStruct {
+        fn drop(&mut self) {
+            println!("MyStruct dropping");
+        }
+    }
+
+    //union只能实现了Copy, 或者被ManuallyDrop包装的成员
+    //因为union内部成员使用同一片内存，必须要求内部成员被替换的时候，不需要调用drop，也就是没有drop的副作用
+    union MyUnion {
+        a: u8,
+        s: ManuallyDrop<MyStruct>,
+    }
+
+    //可以为union实现Drop，但它默认不会调用内部成员的drop实现
+    impl Drop for MyUnion {
+        fn drop(&mut self) {
+            println!("MyUnion dropping");
+        }
+    }
+
+    //union不会自动调用内部成员的drop实现
+    {
+        let u = MyUnion {
+            s: ManuallyDrop::new(MyStruct { a: 12 }),
+        };
+    }
+
+    //主动调用union的drop，也不会调用内部成员的drop实现
+    {
+        let u = MyUnion {
+            s: ManuallyDrop::new(MyStruct { a: 12 }),
+        };
+        drop(u);
+    }
+    // 替换成员值的时候，直接覆盖内存，也不会调用被覆盖成员的drop
+    {
+        let mut u = MyUnion {
+            s: ManuallyDrop::new(MyStruct { a: 12 }),
+        };
+        u.a = 8;
+    }
+    //必须自己主动drop对应的内容才行
+    {
+        let mut u = MyUnion {
+            s: ManuallyDrop::new(MyStruct { a: 12 }),
+        };
+        unsafe {
+            ManuallyDrop::drop(&mut u.s);
+        }
+        u.a = 8;
+    }
 }
