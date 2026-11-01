@@ -128,3 +128,56 @@ fn test_basic() {
     //&WrapperOfWrapper → &Wrapper → &MyType
     receiver(&wow);
 }
+
+#[allow(unused)]
+#[test]
+fn test_move() {
+    #[repr(C)]
+    struct MyType {
+        a: u8,
+        b: u8,
+    }
+
+    impl Drop for MyType {
+        fn drop(&mut self) {
+            println!("Drop MyType with value:{}", self.a);
+        }
+    }
+
+    println!("size of MyType:{}", size_of::<MyType>());
+    println!("align of MyType:{}", align_of::<MyType>());
+
+    let s = MyType { a: 1, b: 1 };
+    let addr = unsafe {
+        let ptr = (&raw const s).cast::<u16>();
+        println!("read pointer directly:{:#x}", *ptr);
+        ptr as usize
+    };
+
+    //move s to to_s
+    let mut to_s = s;
+    to_s.a += 1;
+    println!("ownership to new one:{}", to_s.a);
+    unsafe {
+        let ptr = (&raw const to_s).cast::<u16>();
+        println!("read pointer directly:{:#x}", *ptr);
+    };
+
+    //失去所有权的值无法再访问
+    //println!("old value cannot be visited L{}", s.a);
+
+    //但还在内存中, 只是无法访问了
+    unsafe {
+        let ptr = addr as *const u16;
+        println!("read pointer directly:{:#x}", *ptr);
+    }
+
+    //Drop也只会由新的owner调用一次
+    drop(to_s);
+
+    //覆盖不同于move，旧值会调用Drop，新值自然释放也会调用Drop
+    {
+        let mut s_old = MyType { a: 4, b: 4 };
+        s_old = MyType { a: 5, b: 5 };
+    }
+}
