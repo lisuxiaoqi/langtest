@@ -1,4 +1,7 @@
-use std::marker::PhantomPinned;
+use std::{
+    marker::PhantomPinned,
+    ops::{Deref, DerefMut},
+};
 
 /*
 帮助理解Pin的概念：
@@ -112,4 +115,138 @@ fn test_pin() {
         _pin: PhantomPinned::default(),
     };
     s.check_addr();
+}
+
+#[allow(unused)]
+#[test]
+fn test_mypin() {
+    //实现一个MyPin，类似于Pin的功能
+    #[allow(unused)]
+    struct MyPin<Ptr> {
+        pointer: Ptr,
+    }
+
+    //构造Pin和获取Ptr的通用实现
+    impl<Ptr: Deref> MyPin<Ptr> {
+        //unsafe。依赖于Deref的实现，Deref有可能恶意移动了Ptr所指向的Pointee
+        //取决于用户自己决定
+        pub const unsafe fn new_unchecked(pointer: Ptr) -> Self {
+            MyPin { pointer }
+        }
+
+        //unsafe。安全性取决于Ptr
+        pub unsafe fn into_inner_unchecked(self) -> Ptr {
+            self.pointer
+        }
+    }
+
+    //构造和获取Ptr针对Unpin的特化实现
+    //在Unpin情况下，构造Pin和获取Ptr都是safe的
+    //因为Unpin本身就能够移动Pointee
+    impl<Ptr: Deref<Target: Unpin>> MyPin<Ptr> {
+        pub const fn new(pointer: Ptr) -> Self {
+            unsafe { MyPin::new_unchecked(pointer) }
+        }
+
+        pub fn into_inner(pin: MyPin<Ptr>) -> Ptr {
+            pin.pointer
+        }
+    }
+
+    //实现对&Pin的操作，&Pin主要操作为转化为Pin<&Target>
+    //操作是safe的，因为最后的结果依然是被Pin约束，用户无法修改Pointee
+    impl<Ptr: Deref> MyPin<Ptr> {
+        pub fn as_ref(&self) -> MyPin<&Ptr::Target> {
+            unsafe { MyPin::new_unchecked(&*self.pointer) }
+        }
+    }
+
+    //实现对&mut Pin的操作，主要是转化为Pin<&mut Target>
+    //重新设置Ptr，以及对Pin<&mut Pin<Ptr>>的转化
+    //所有操作都是safe的，因为最终输出依然是被Ptr约束，无法破坏Pointee
+    impl<Ptr: DerefMut> MyPin<Ptr> {
+        pub fn as_mut(&mut self) -> MyPin<&mut Ptr::Target> {
+            unsafe { MyPin::new_unchecked(&mut *self.pointer) }
+        }
+
+        //这只是一个便利接口，没有一定要提供的必要性
+        pub fn as_deref_mut(pin: MyPin<&mut MyPin<Ptr>>) -> MyPin<&mut Ptr::Target> {
+            unsafe { pin.into_inner_unchecked() }.as_mut()
+        }
+
+        //替换旧的Pointee，这个是safe的，因为旧的pointer指向的pointee会走正常的drop流程
+        //而Pin的约束里面，是允许一个脱离Pin的Pointee走正常drop流程
+        pub fn set(&mut self, value: Ptr::Target)
+        where
+            Ptr::Target: Sized,
+        {
+            *self.pointer = value;
+        }
+    }
+
+    //Pin<&Ptr>的特化操作。操作是safe的，因为输出的是共享引用&，不可能改变Ptr所指向的Pointee
+    //注意这个接口其实时配合前面的Pin<&Ptr::Target>使用的，这里的范性是T，已经不限于Ptr
+    //而且这里传入的是self，会消化掉Pin
+    impl<'a, T: ?Sized> MyPin<&'a T> {
+        pub const fn get_ref(self) -> &'a T {
+            self.pointer
+        }
+
+        pub unsafe fn map_unchecked<F, U>(self, func: F) -> MyPin<&'a U>
+        where
+            U: ?Sized,
+            F: FnOnce(&T) -> &U,
+        {
+            let pointer = self.get_ref();
+            let new_pointer = func(pointer);
+            unsafe { MyPin::new_unchecked(new_pointer) }
+        }
+    }
+
+    //Pin<&mut Ptr>的特化操作。
+    impl<'a, T: ?Sized> MyPin<&'a mut T> {
+        //这个是safe的，因为限制了Target:Unpin,
+        //的到的Ptr虽然是mut，但没有破坏Pin的约定
+        pub const fn get_mut(self) -> &'a mut T
+        where
+            T: Unpin,
+        {
+            self.pointer
+        }
+
+        //unsafe
+        pub const unsafe fn get_unchecked_mut(self) -> &'a mut T {
+            self.pointer
+        }
+
+        //safe
+        pub const fn into_ref(self) -> MyPin<&'a T> {
+            MyPin {
+                pointer: self.pointer,
+            }
+        }
+
+        pub unsafe fn map_unchecked_mut<F, U>(self, func: F) -> MyPin<&'a mut U>
+        where
+            U: ?Sized,
+            F: for<'b> FnOnce(&'b mut T) -> &'b mut U,
+        {
+            let ptr = func(self.pointer);
+            MyPin { pointer: ptr }
+        }
+    }
+
+    impl<Ptr: Deref> Deref for MyPin<Ptr> {
+        type Target = Ptr::Target;
+
+        fn deref(&self) -> &Self::Target {
+            self.as_ref().get_ref()
+        }
+    }
+
+    impl<Ptr: DerefMut<Target: Unpin>> DerefMut for MyPin<Ptr> {
+        fn deref_mut(&mut self) -> &mut Self::Target {
+            self.as_mut().get_mut()
+        }
+    }
 }

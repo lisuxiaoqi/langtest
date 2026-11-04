@@ -107,3 +107,16 @@ fn test_move() {
     println!("address of t:{:p}", pa);
     //println!("address of t:{:p}, t.a:{}", pa, t.a);
 }
+
+#[test]
+fn test_mut() {
+    fn set_one_strick<'a, 'b>(left: &'a mut &'b str, right: &'b str) {
+        *left = right
+    }
+
+    let mut long: &str = "hello";
+    let mut_long = &mut long;
+    let long2: &str = "world";
+    set_one_strick(mut_long, long2);
+    println!("new value:{}", mut_long);
+}

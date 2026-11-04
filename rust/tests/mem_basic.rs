@@ -129,6 +129,9 @@ fn test_basic() {
     receiver(&wow);
 }
 
+//move是把内存从旧的位置按位拷贝到新的位置
+//旧的位置编译器禁止访问，但其实可以unsafe访问
+//move过程中，不会发生drop，即不会调用drop函数
 #[allow(unused)]
 #[test]
 fn test_move() {
@@ -180,4 +183,70 @@ fn test_move() {
         let mut s_old = MyType { a: 4, b: 4 };
         s_old = MyType { a: 5, b: 5 };
     }
+}
+
+// move和mut在内存中的区别：
+//      move是把内存按位拷贝到另一个位置
+//      mut则是在原有的内存位置上修改
+//
+//对于一个&mut的值，不能执行move操作
+//只有拥有所有权，才可以执行move
+//
+//可以对一个struct部分move，剩余部分会自动被drop，但要求struct没有实现Drop才行·
+#[test]
+fn test_mut_move() {
+    struct S {
+        sv: String,
+        iv: Droppable,
+    }
+
+    struct Droppable(i32);
+    impl Drop for Droppable {
+        fn drop(&mut self) {
+            println!("Droppable is dropping");
+        }
+    }
+
+    fn can_move(s: S) {
+        //sv被move了, 因为s拥有所有权
+        let new_str = s.sv;
+        println!("get new String:{}", new_str);
+        //s.sv已经被move了
+        //println!("old String value:{}", &s.sv);
+        //但是s.iv依然还在
+        println!("old int value:{}", s.iv.0);
+
+        //s虽然可以部分 move, 但并不影响系统的自动drop，
+        //系统会把剩下的部分drop掉
+        //Droppable在这里被Drop
+    }
+
+    //但是如果为S实现了Drop，则不能部分move，编译器会禁止，因为移出字段会留下"空洞"，drop 遇到空洞无法运行
+    //impl Drop for S{}
+
+    let s = S {
+        sv: "hello".into(),
+        iv: Droppable(10),
+    };
+    can_move(s);
+    println!("end can_move");
+
+    //对mut的引用，则不可能move
+    fn cannot_move(s: &mut S) {
+        //s没有所有权, 不能move, 不能部分move
+        //let new_str = s.sv;
+        //println!("get new String:{}", new_str);
+    }
+}
+
+// deref后的结果不能move
+#[allow(unused)]
+#[test]
+fn test_deref_move() {
+    struct S;
+
+    let s = S {};
+    let rs = &s;
+    //对解引用的结果move会失败
+    //let new_s = *rs;
 }

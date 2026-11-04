@@ -8,6 +8,8 @@
 范型Struct实现范型Trait，可以达到范围很广的实现，叫做blanket implementation，像摊子一样覆盖大一片。
 */
 
+use std::marker::PhantomData;
+
 trait AddTrait<T> {
     type Output;
     fn add(&self, other: T) -> Self::Output;
@@ -55,8 +57,76 @@ impl Show for bool {
     }
 }
 
+//指定调用Trait中的接口
 #[test]
 fn test_type_trait() {
     let b = false;
     <bool as Show>::show(&b);
+}
+
+/*
+实现 trait 时方法签名必须与 trait 定义完全一致，不能自行添加 const 或 unsafe
+   也不能自行减少const或unsafe
+* */
+#[allow(unused)]
+#[test]
+fn test_trait_qualifier() {
+    trait MyTrait {
+        fn foo();
+    }
+
+    struct S;
+    impl MyTrait for S {
+        fn foo() {
+            //加上unsafe编译不过
+            //unsafe fn foo() {
+            println!("foo is called");
+        }
+    }
+}
+
+//测试在子Trait中的Trait特化
+#[allow(unused)]
+#[test]
+fn test_trait_specialized() {
+    trait ParentTrait {
+        type Target;
+        fn show(&self);
+    }
+
+    trait ChildTrait: ParentTrait {
+        fn show_child(&self);
+    }
+
+    struct S<T> {
+        _data: PhantomData<T>,
+    };
+
+    //parent范围最大
+    impl<T: PartialOrd> ParentTrait for S<T> {
+        type Target = T;
+
+        fn show(&self) {
+            println!("parent show");
+        }
+    }
+
+    //child约束了范围
+    impl<T: Ord> ChildTrait for S<T> {
+        fn show_child(&self) {
+            println!("show_child");
+        }
+    }
+    let s = S::<u32> {
+        _data: PhantomData::default(),
+    };
+    s.show();
+    s.show_child();
+
+    let s = S::<f32> {
+        _data: PhantomData::default(),
+    };
+    s.show();
+    //child不能调用，因为child只能是Ord
+    //s.show_child();
 }
