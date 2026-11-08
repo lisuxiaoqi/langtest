@@ -85,7 +85,33 @@ fn test_trait_qualifier() {
     }
 }
 
-//测试在子Trait中的Trait特化
+//测试普通Trait特化: 不能特化
+#[test]
+fn test_specialize() {
+    trait Size<T> {
+        fn size() -> usize;
+    }
+
+    struct S;
+    impl<T> Size<T> for S {
+        fn size() -> usize {
+            size_of::<T>()
+        }
+    }
+
+    println!("size of S:{}", <S as Size<u32>>::size());
+
+    // Trait不能特化
+    //impl Size<u32> for S {
+    //    fn size() -> u32 {
+    //        size_of::<u32>()
+    //    }
+    //}
+}
+
+//实现子Trait必须实现父Trait
+//如果先实现了父Trait，父Trait范型的覆盖范围很大，后续实现的子Trait，范围可以小于父Trait
+//反之则不行
 #[allow(unused)]
 #[test]
 fn test_trait_specialized() {
@@ -102,31 +128,50 @@ fn test_trait_specialized() {
         _data: PhantomData<T>,
     };
 
-    //parent范围最大
-    impl<T: PartialOrd> ParentTrait for S<T> {
-        type Target = T;
+    //parent范围大于child
+    {
+        //parent范围最大
+        impl<T: PartialOrd> ParentTrait for S<T> {
+            type Target = T;
 
-        fn show(&self) {
-            println!("parent show");
+            fn show(&self) {
+                println!("parent show");
+            }
         }
+
+        //child约束了范围
+        impl<T: Ord> ChildTrait for S<T> {
+            fn show_child(&self) {
+                println!("show_child");
+            }
+        }
+        let s = S::<u32> {
+            _data: PhantomData::default(),
+        };
+        s.show();
+        s.show_child();
+
+        let s = S::<f32> {
+            _data: PhantomData::default(),
+        };
+        s.show();
+        //child不能调用，因为child只能是Ord
+        //s.show_child();
     }
 
-    //child约束了范围
-    impl<T: Ord> ChildTrait for S<T> {
-        fn show_child(&self) {
-            println!("show_child");
+    //parent范围小于child
+    {
+        struct S2<T> {
+            _data: PhantomData<T>,
+        };
+        impl<T: Ord> ParentTrait for S2<T> {
+            type Target = T;
+            fn show(&self) {}
         }
-    }
-    let s = S::<u32> {
-        _data: PhantomData::default(),
-    };
-    s.show();
-    s.show_child();
 
-    let s = S::<f32> {
-        _data: PhantomData::default(),
-    };
-    s.show();
-    //child不能调用，因为child只能是Ord
-    //s.show_child();
+        //无法对child实现一个更大范围的Trait
+        // impl<T: PartialOrd> ChildTrait for S2<T> {
+        //    fn show_child(&self) {}
+        //}
+    }
 }

@@ -1,3 +1,4 @@
+#![allow(unused)]
 use std::ops::Deref;
 
 /*
@@ -13,7 +14,25 @@ use std::ops::Deref;
 
                 但Deref Trait由于可以转换类型，已经不限于代表特殊的指针，decorator模式也大量使用，用于实现从
                 Decorator到Inner的格式转换
+
+   Rust允许的 cast 规则
+          裸指针之间可以自由转换：
+          *const T  as  *const U   // ✓ 裸指针之间随意转
+          *mut T    as  *mut U     // ✓
+          *const T  as  *mut T     // ✓
+
+          引用不能直接跨类型转：
+          &T  as  *const U   // ✗ 不允许，类型差距太大
+          &T  as  *const T   // ✓ 引用转同类型裸指针可以
+
+          ---
+          所以两步 cast 的原理
+          &clo             // &ClosureType（引用）
+          as *const _      // → *const ClosureType（引用转同类型裸指针，合法）
+          as *const ()     // → *const ()（裸指针转裸指针，合法）
+          每一步都满足规则，所以整体合法。
 * */
+
 #[test]
 fn test_basic() {
     struct MyType {
@@ -249,4 +268,92 @@ fn test_deref_move() {
     let rs = &s;
     //对解引用的结果move会失败
     //let new_s = *rs;
+}
+
+//测试函数指针
+/*
+*. 函数没有普通意义的内存地址。只能用fn_name as *const () 获取指针地址，不能用&raw const f的方式，
+  &raw const f 要求 f 是一个可以取地址的内存位置（place expression）。函数不是数据，没有普通意义上的内存地址
+*. 把地址转化为函数指针，只能是mem::transmute
+*. 函数指针是：fn ([P,])->R的方式定义
+*. 闭包的函数指针
+   * 闭包没有具体的类型名，是编译器生成的内部类型，只能由编译器推断
+                  //let clo = || println!("hello");
+                  // 编译器内部生成类似：
+                  // struct Closure_xyz {}  // 名字是编译器生成的，程序员不可见
+                  // impl Fn() for Closure_xyz { ... }
+
+                  两个签名完全相同的闭包，类型也不同：
+
+                  let a = || println!("a");
+                  let b = || println!("b");
+                  // a 和 b 的类型不同，即使签名一样
+   * 闭包并不是函数，而是实现了impl Fn/FnMut/FnOnce的数据类型，有自己的地址
+   * 没有捕获环境变量的闭包，可以当函数指针使用，捕获了的就不行
+*/
+#[test]
+fn test_func_pointer() {
+    fn f1() {
+        println!("f1 called");
+    }
+    fn f2() {
+        println!("f2 called");
+    }
+
+    //正常调用
+    println!("--call by function name");
+    f1();
+
+    //函数指针可以copy赋值
+    println!("--call by function copy");
+    let f1_copy = f1;
+    f1_copy();
+    f1();
+
+    //&raw const 用于数据，函数地址用 fn_name as *const () 获取
+    println!("--call by function pointer");
+    let fp1 = f1 as *const ();
+    println!("function address:{:p}", fp1);
+
+    //把地址转化为函数指针，只能是使用transmute
+    let fp1_cast = unsafe { core::mem::transmute::<*const (), fn()>(fp1) };
+    fp1_cast();
+
+    //定义一个函数，可以接收函数指针
+    fn fn_wrapper(f: fn()) {
+        f();
+    }
+    println!("--call by function pointer as parameter");
+    fn_wrapper(f1);
+    fn_wrapper(f2);
+    fn_wrapper(fp1_cast);
+
+    //闭包不是函数，是impl Fn/FnMut/FnOnce的结构
+    let clo = || {
+        println!("closure called");
+    };
+    clo();
+
+    //闭包和函数不同，闭包可以理解为有自己的内存，可以获取地址
+    //直接获取闭包地址，可以看到闭包类型是imp Fn/FnOnce/FnMut
+    //每个闭包都是一个独一无二的匿名结构体，编译器生成，无法命名
+    let clo_addr = &raw const clo;
+    println!("closure address:{:p}", clo_addr);
+
+    //无类型转换后转换不回来了，因为闭包的类型是只有编译器知道
+    let clo_addr_1 = &clo as *const _ as *const ();
+    println!("closure address:{:p}", clo_addr_1);
+
+    //没有捕获环境变量的闭包，可以当函数指针使用
+    //无捕获闭包转函数指针时，编译器自动做了 coercion（隐式转换），不需要显式 cast：
+    fn_wrapper(clo);
+
+    println!("--closure can't be used as fn pointer if capped");
+    let env = 3;
+    let clo_cap = || {
+        println!("closure with cap {} called", env);
+    };
+    clo_cap();
+    //闭包如果捕获了环境变量，就不能当函数指针用
+    //fn_wrapper(clo_cap);
 }

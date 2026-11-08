@@ -30,6 +30,8 @@ fn test_where() {
     println!("Result: {}", result); // 输出: Result: false
 }
 
+//某些场景只能使用where，而不能使用Trait bound
+//比如范型是T，但描述的不是T:Trait，而是F(T):Trait。就只能用where
 #[test]
 fn test_whereonly() {
     trait PrintInOption {
