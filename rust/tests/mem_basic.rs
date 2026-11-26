@@ -259,6 +259,7 @@ fn test_mut_move() {
 }
 
 // deref后的结果不能move
+// 因为move后，原有的数据所有权会消失
 #[allow(unused)]
 #[test]
 fn test_deref_move() {
@@ -356,4 +357,40 @@ fn test_func_pointer() {
     clo_cap();
     //闭包如果捕获了环境变量，就不能当函数指针用
     //fn_wrapper(clo_cap);
+}
+
+//数组的指针，和切片的指针有所区别
+//      数组的指针是普通指针，数组本身是sized，该指针只能指向同类型数组
+//      而切片指针是胖指针，切片大小是未知的，切片指针可指向任意大小数组
+#[test]
+fn test_array_ptr() {
+    let array1: [u8; 2] = [0, 1];
+    let array2: [u8; 3] = [0, 1, 3];
+    let mut arr_ptr: &[u8; 3] = &array2;
+    //这里编译失败，[u8;2]和[u8;3]是不同类型，无法赋值
+    //arr_ptr = &array1;
+
+    //数组指针大小为普通指针，8字节
+    println!(
+        "size of arr_ptr:{}",
+        size_of_val(&(arr_ptr as *const [u8; 3]))
+    );
+
+    //slice指针是胖指针
+    //胖指针 = 数据指针（8字节）+ 长度（8字节）= 16字节
+    let mut slice_ptr: &[u8] = &array1;
+    println!(
+        "size of slice_ptr:{}",
+        size_of_val(&(slice_ptr as *const [u8]))
+    );
+
+    //可以给slice指针赋值任意长度的同类型数组
+    slice_ptr.iter().for_each(|x| {
+        println!("item:{}", x);
+    });
+
+    slice_ptr = &array2;
+    slice_ptr.iter().for_each(|x| {
+        println!("item:{}", x);
+    });
 }

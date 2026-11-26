@@ -1,9 +1,12 @@
+#[allow(unused)]
 #[test]
 fn test() {
-    let a = 10;
-    {
-        let a = 20;
-        println!("inner a:{}", a);
+    struct S<T, U>(T, U);
+
+    impl<T, U> S<T, U> {
+        fn foo() {}
     }
-    println!("outer a:{}", a);
+
+    S::<u8, &str>::foo();
+    S::<u32, String>::foo();
 }

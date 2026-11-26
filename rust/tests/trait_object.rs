@@ -127,6 +127,11 @@ fn test_traitobj_size() {
 }
 
 //测试&dyn Trait胖指针的内容
+/*
+    &dyn Trait是个胖指针，等于16字节，存放两个指针
+    * 第一个指针是data的指针
+    * 第二个指针是VTable的指针
+*/
 #[test]
 fn test_fatpointer() {
     trait MyTrait {
@@ -144,13 +149,52 @@ fn test_fatpointer() {
         }
 
         fn func2(&self) {
-            println!("v2 for S2:{}", self.v2);
+            println!("v2 for S1:{}", self.v2);
         }
     }
 
     let s1 = S1 { v1: 5, v2: 6 };
+    println!("data data:{:p}", &raw const s1);
+
     let obj: &dyn MyTrait = &s1;
-    //dyn Trait的大小，等同于背后struct实际的大小
+    //&dyn Trait是个胖指针，等于16字节
     println!("size of &dyn MyTrait for S1:{}", size_of_val(&obj));
-    println!("size of dyn MyTrait for S1:{}", size_of_val(obj));
+
+    //获取&dyn Trait的地址
+    let fp_addr = &raw const obj;
+    println!("address of &dyn MyTrait:{:p}", fp_addr);
+
+    //第一个地址存储的是数据指针
+    let first_ptr = fp_addr as *const *const ();
+    println!("first address of &dyn MyTrait:{:p}", first_ptr);
+    let data_ptr = unsafe { *first_ptr } as *const S1;
+    println!("data address from fat pointer:{:p}", data_ptr);
+    println!("S1 data v1:{}, v2:{}", unsafe { (*data_ptr).v1 }, unsafe {
+        (*data_ptr).v2
+    });
+
+    //第二个地址存储的是vtable指针
+    let second_ptr = unsafe { first_ptr.add(1) };
+    println!("second address of &dyn MyTrait:{:p}", second_ptr);
+
+    // vtable 内存布局
+    #[repr(C)]
+    struct VTable {
+        drop_fn: unsafe fn(*mut ()), // 析构函数
+        size: usize,                 // 类型大小
+        align: usize,                // 对齐
+        func1: fn(*const ()),        // 方法（按 trait 声明顺序）
+        func2: fn(*const ()),        // 方法（按 trait 声明顺序）
+    }
+
+    let vt_ptr = unsafe { (*second_ptr) as *const VTable };
+    println!("vtable address from fat pointer:{:p}", vt_ptr);
+    let vt_ref = unsafe { &*vt_ptr };
+    println!("vatable size:{}, align:{}", vt_ref.size, vt_ref.align);
+    println!("func1 addr:{:p}", vt_ref.func1);
+    println!("func2 addr:{:p}", vt_ref.func2);
+    //通过vtable的指针调用数据
+    println!("call vtable function pointer directly");
+    (vt_ref.func1)(data_ptr as *const ());
+    (vt_ref.func2)(data_ptr as *const ());
 }

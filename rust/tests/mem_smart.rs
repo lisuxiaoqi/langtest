@@ -93,3 +93,12 @@ fn test_force_mut() {
         println!("Pointer v:{}", (*pa).a);
     }
 }
+
+//Box的大小：取决于内部类型的大小，Box的行为和普通指针完全一样
+//Box可能是普通指针，也有可能是胖指针
+#[test]
+fn test_box_size() {
+    println!("size of box with sized :{}", size_of::<Box<u32>>());
+    trait SomeTrait {}
+    println!("size of box with DST :{}", size_of::<Box<dyn SomeTrait>>());
+}
